@@ -1,4 +1,8 @@
+<img src="icon.png" alt="Sideclamp logo" align="right" width="160">
+
 # Sideclamp
+
+[![Sideclamp Build Status](https://github.com/cjdbarlow/sideclamp/actions/workflows/release.yml/badge.svg)](https://github.com/cjdbarlow/sideclamp/actions/workflows/release.yml)
 
 A small macOS menu bar app that starts Sidecar automatically when your iPad is plugged in. This removes the exhausting tax of tediously picking it from the Display menu each time.
 
@@ -6,9 +10,16 @@ A small macOS menu bar app that starts Sidecar automatically when your iPad is p
 
 - A Mac and iPad that already work together with Sidecar
 - macOS 13 or later
-- Xcode
+
+## Installation
+
+1. Download a version from the [Releases page](https://github.com/cjdbarlow/sideclamp/releases).
+2. Drag `Sideclamp.app` into `/Applications`.
+3. Open it. An iPad icon appears in the menu bar.
 
 ## Build with Xcode
+
+Only needed if you want to build it yourself. Requires Xcode.
 
 1. Open `Sideclamp.xcodeproj` in Xcode.
 2. Choose **Product > Build** (⌘B).
