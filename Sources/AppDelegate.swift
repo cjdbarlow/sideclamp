@@ -130,14 +130,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        let devices = Sidecar.availableDevices
+        // Sidecar's list can include iPads that are only in Wi-Fi range
+        // Only try the ones whose model matches an iPad on the cable.
+        let pluggedInModels = usb.attachedModels
+        let devices = Sidecar.availableDevices.filter { device in
+            pluggedInModels.contains { $0 == Sidecar.model(of: device) }
+        }
         if devices.isEmpty {
             scheduleRetry()
             return
         }
 
-        // Sidecar's list can include iPads that are only in Wi-Fi range
-        // A wired connect to one of those fails, so take the listed devices in turn until the one on the cable is reached.
+        // Two iPads of the same model cannot be told apart, so take them in turn until the one on the cable is reached.
         let device = devices[callCount % devices.count]
         callCount += 1
         let started = Date()

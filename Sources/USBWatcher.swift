@@ -7,11 +7,14 @@ final class USBWatcher {
     // Called on the main queue with the new state whenever it changes.
     var onChange: ((Bool) -> Void)?
 
-    var iPadAttached: Bool { !attachedIDs.isEmpty }
+    var iPadAttached: Bool { !attachedIPads.isEmpty }
 
-    // Registry IDs of the iPads currently attached. Tracking IDs means an unplug
+    // Models of the iPads currently attached, such as "iPad8,12".
+    var attachedModels: [String] { Array(attachedIPads.values) }
+
+    // Registry IDs of the iPads currently attached, with the model of each. Tracking IDs means an unplug
     // can be recognised without reading properties from a device that has gone.
-    private var attachedIDs = Set<UInt64>()
+    private var attachedIPads = [UInt64: String]()
 
     // Starts watching. iPads already plugged in are picked up before this returns.
     func start() {
@@ -61,9 +64,9 @@ final class USBWatcher {
             var id: UInt64 = 0
             IORegistryEntryGetRegistryEntryID(device, &id)
             if attached {
-                if isIPad(device) { attachedIDs.insert(id) }
+                if isIPad(device) { attachedIPads[id] = model(of: device) }
             } else {
-                attachedIDs.remove(id)
+                attachedIPads[id] = nil
             }
             IOObjectRelease(device)
         }
@@ -75,6 +78,16 @@ final class USBWatcher {
         let vendor = property("idVendor", of: device) as? Int
         let name = property("USB Product Name", of: device) as? String
         return vendor == 0x05AC && name?.contains("iPad") == true
+    }
+
+    // An iPad reports its model as its USB device version number, one byte each side of the comma
+    // The digits are read as hex, e.g. 0x0812 is "iPad8,12"
+    // Apple does not document this. `--status` prints the result so it can be checked.
+    private func model(of device: io_service_t) -> String {
+        guard let version = property("bcdDevice", of: device) as? Int else { return "unknown model" }
+        let major = String(version >> 8, radix: 16)
+        let minor = String(version & 0xFF, radix: 16)
+        return "iPad\(major),\(minor)"
     }
 
     private func property(_ key: String, of device: io_service_t) -> Any? {

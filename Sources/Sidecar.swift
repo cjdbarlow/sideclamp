@@ -38,6 +38,12 @@ enum Sidecar {
         return device.value(forKey: "name") as? String ?? "iPad"
     }
 
+    // The device's model, such as "iPad8,12", or nil if Sidecar does not say.
+    static func model(of device: NSObject) -> String? {
+        guard device.responds(to: Selector(("model"))) else { return nil }
+        return device.value(forKey: "model") as? String
+    }
+
     // Starts Sidecar on `device` over the cable only.
     static func connectWired(to device: NSObject, completion: @escaping (Error?) -> Void) {
         let selector = Selector(("connectToDevice:withConfig:completion:"))
