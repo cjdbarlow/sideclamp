@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var retryTimer: Timer?
     // When the connect call that Sidecar has not answered yet was made.
     private var callStarted: Date?
+    // The iPad that call was for.
+    private var callDevice: NSObject?
     private var believeConnectedFrom = Date.distantPast
     private var callCount = 0
     private var lastError: String?
@@ -122,6 +124,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Sidecar never answered. Give up on that call so another can be made.
             self.callStarted = nil
             lastError = "Sidecar did not respond"
+            // Sidecar holds the unanswered call open until it is told to disconnect.
+            if let callDevice {
+                NSLog("Sideclamp: no answer from Sidecar, cancelling the call")
+                Sidecar.disconnect(from: callDevice) { error in
+                    if let error { NSLog("Sideclamp: cancel failed: %@", String(describing: error)) }
+                }
+            }
+            scheduleRetry()
+            return
         }
 
         if Date() > deadline {
@@ -146,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         callCount += 1
         let started = Date()
         callStarted = started
+        callDevice = device
         Sidecar.connectWired(to: device) { [self] error in
             // Ignore the answer to a call that was already given up on.
             guard callStarted == started else { return }
@@ -166,6 +178,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 // The retry timer makes the next attempt.
                 lastError = error.localizedDescription
                 NSLog("Sideclamp: connect failed: %@", String(describing: error))
+                // Start the wait again from now. Sidecar's background process quits 1 second after a
+                // connection fails, which clears anything stuck, but a new call within that second keeps it running.
+                scheduleRetry()
                 return
             }
             lastError = nil
@@ -176,6 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func scheduleRetry() {
         guard deadline != nil else { return }
+        retryTimer?.invalidate()
         retryTimer = Timer.scheduledTimer(
             timeInterval: retryInterval,
             target: self,
