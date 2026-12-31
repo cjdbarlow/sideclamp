@@ -32,6 +32,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "autoConnect") }
     }
 
+    // iPads to never connect to: the name of each, by model.
+    // Goes by model because that is all USB and Sidecar both report, so it covers every iPad of that model.
+    private var neverConnect: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "neverConnect") as? [String: String] ?? [:] }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "neverConnect")
+            usb.ignoredModels = Set(newValue.keys)
+        }
+    }
+
     // Setup ----
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -52,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 stopConnecting()
             }
         }
+        usb.ignoredModels = Set(neverConnect.keys)
         usb.start()
 
         // Triggers 2 and 3: the Mac wakes from sleep, or the screen is unlocked.
@@ -220,11 +231,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         addItem(to: menu, title: "Auto-connect when plugged in", action: #selector(toggleAutoConnect))
             .state = autoConnect ? .on : .off
+        menu.addItem(withTitle: "Never connect to", action: nil, keyEquivalent: "").submenu = neverConnectMenu()
         addItem(to: menu, title: "Launch at login", action: #selector(toggleLaunchAtLogin))
             .state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(.separator())
 
         addItem(to: menu, title: "Quit Sideclamp", action: #selector(quit))
+    }
+
+    // Lists every iPad Sidecar can see, plus the ones already ticked so they can be unticked when out of range.
+    private func neverConnectMenu() -> NSMenu {
+        var names = neverConnect
+        let devices = Sidecar.availableDevices + Sidecar.connectedDevices
+        for (model, sameModel) in Dictionary(grouping: devices, by: Sidecar.model(of:)) {
+            guard let model else { continue }
+            names[model] = Set(sameModel.map(Sidecar.name(of:))).sorted().joined(separator: ", ")
+        }
+
+        let menu = NSMenu()
+        if names.isEmpty {
+            menu.addItem(withTitle: "No iPads found", action: nil, keyEquivalent: "")
+        }
+        for (model, name) in names.sorted(by: { $0.value < $1.value }) {
+            let item = addItem(to: menu, title: name, action: #selector(toggleNeverConnect(_:)))
+            item.representedObject = model
+            item.state = neverConnect[model] != nil ? .on : .off
+        }
+        return menu
     }
 
     @discardableResult
@@ -250,6 +283,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if usb.iPadAttached {
             return "iPad plugged in, not connected"
         }
+        if usb.onlyIgnoredAttached {
+            return "iPad plugged in, set to never connect"
+        }
         return "iPad not plugged in"
     }
 
@@ -270,6 +306,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if autoConnect {
             connectIfPluggedIn()
         } else {
+            stopConnecting()
+        }
+    }
+
+    @objc private func toggleNeverConnect(_ item: NSMenuItem) {
+        guard let model = item.representedObject as? String else { return }
+        if neverConnect[model] != nil {
+            neverConnect[model] = nil
+            return
+        }
+        neverConnect[model] = item.title
+
+        // Cancel a connect call to this iPad that Sidecar has not answered yet.
+        if callStarted != nil, let callDevice, Sidecar.model(of: callDevice) == model {
+            callStarted = nil
+            Sidecar.disconnect(from: callDevice) { error in
+                if let error { NSLog("Sideclamp: cancel failed: %@", String(describing: error)) }
+            }
+        }
+        if !usb.iPadAttached {
+            lastError = nil
             stopConnecting()
         }
     }

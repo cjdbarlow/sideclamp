@@ -7,10 +7,16 @@ final class USBWatcher {
     // Called on the main queue with the new state whenever it changes.
     var onChange: ((Bool) -> Void)?
 
-    var iPadAttached: Bool { !attachedIPads.isEmpty }
+    // Models of iPad to treat as if they were not plugged in.
+    var ignoredModels = Set<String>()
 
-    // Models of the iPads currently attached, such as "iPad8,12".
-    var attachedModels: [String] { Array(attachedIPads.values) }
+    var iPadAttached: Bool { !attachedModels.isEmpty }
+
+    // True when the only iPads plugged in are ignored ones.
+    var onlyIgnoredAttached: Bool { !attachedIPads.isEmpty && !iPadAttached }
+
+    // Models of the iPads currently attached, such as "iPad8,12", leaving out ignored ones.
+    var attachedModels: [String] { attachedIPads.values.filter { !ignoredModels.contains($0) } }
 
     // Registry IDs of the iPads currently attached, with the model of each. Tracking IDs means an unplug
     // can be recognised without reading properties from a device that has gone.
